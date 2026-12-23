@@ -47,14 +47,15 @@ sudo useradd --system --shell /usr/sbin/nologin evc04
 sudo mkdir -p /opt/evc04-smartcharger /etc/evc04
 sudo cp -r evc04 /opt/evc04-smartcharger/
 sudo install -m 640 -g evc04 config.example.toml /etc/evc04/config.toml
-sudo nano /etc/evc04/config.toml          # set addresses and web password
+sudo nano /etc/evc04/config.toml          # set addresses, web password and port = 80
 sudo cp deploy/evc04.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now evc04
 journalctl -u evc04 -f
 ```
 
-Open `http://<raspberry-ip>:8080` and log in. Use "Add to Home Screen"
+Open `http://<raspberry-ip>` and log in. If the browser enforces HTTPS
+(Firefox "HTTPS-Only Mode"), add an exception for this address. Use "Add to Home Screen"
 (iOS Safari) or "Add to Home screen" (Android Chrome) to get an app icon.
 
 The page uses plain HTTP. Do not forward the port to the internet; use a VPN
