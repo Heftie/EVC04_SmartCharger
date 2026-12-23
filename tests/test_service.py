@@ -245,8 +245,22 @@ class Web(unittest.TestCase):
         cookie = response.getheader("Set-Cookie").split(";")[0]
         self.assertEqual(self.call("GET", "/api/status", cookie=cookie).status, 200)
         self.assertEqual(self.call("GET", "/api/sessions", cookie=cookie).status, 200)
+        self.assertEqual(self.call("GET", "/api/sessions.csv").status, 401)
+        response = self.call("GET", "/api/sessions.csv?from=0&to=9&user=none", cookie=cookie)
+        self.assertEqual((response.status, response.getheader("Content-Type")),
+                         (200, "text/csv; charset=utf-8"))
+        self.assertEqual(self.call("GET", "/api/sessions.csv?user=x", cookie=cookie).status, 400)
         self.assertEqual(self.call("POST", "/api/mode", {"mode": "pv"}, cookie).status, 200)
         self.assertEqual(self.service.state.mode, "pv")
+        self.assertEqual(self.call("POST", "/api/users/add", {"name": "Anna"}).status, 401)
+        self.assertEqual(self.call("POST", "/api/users/add", {"name": "Anna"}, cookie).status, 200)
+        self.assertEqual(self.call("POST", "/api/users/default", {"user": None}, cookie).status, 200)
+        for path, body in (("/api/users/add", {"name": "Anna"}), ("/api/users/add", {}),
+                           ("/api/users/remove", {"user": True}),
+                           ("/api/users/remove", {"user": 99}),
+                           ("/api/sessions/user", {"session": 1, "user": "1"}),
+                           ("/api/mode", ["pv"]), ("/api/mode", {"mode": 1})):
+            self.assertEqual(self.call("POST", path, body, cookie).status, 400)
         self.assertEqual(self.call("POST", "/api/mode", {"mode": "x"}, cookie).status, 400)
         self.assertEqual(self.call("POST", "/api/mode", {"mode": "now"}, cookie,
                                    "text/plain").status, 415)

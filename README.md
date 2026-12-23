@@ -106,6 +106,14 @@ month. A session ends when the car is unplugged or after one hour without
 charging. The period runs from the first to the last charging power and
 includes shorter pauses. Energy comes from the counter of the wallbox.
 
+Users can be added on the page. New sessions belong to the default user, and
+each session can be assigned to another user at any time. Removed users keep
+their old sessions.
+
+"Overview and export" shows the totals per user for a period and downloads the
+sessions as CSV. The German file uses semicolon and decimal comma for Excel. A
+session counts for the day on which it starts.
+
 Data is stored in `/var/lib/evc04/sessions.db` (SQLite). Copy this file as a
 backup.
 

@@ -31,7 +31,7 @@ button,input { font:inherit; min-height:48px; border-radius:10px; border:1px sol
 button { cursor:pointer; }
 button[aria-pressed=true],#login button { background:var(--accent); border-color:var(--accent);
   color:#101418; font-weight:600; }
-button:focus-visible,input:focus-visible,summary:focus-visible { outline:3px solid #7ab8ff; outline-offset:2px; }
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible { outline:3px solid #7ab8ff; outline-offset:2px; }
 #login { display:grid; gap:12px; }
 .big { font-size:40px; font-weight:650; line-height:1.1; font-variant-numeric:tabular-nums; }
 dl { display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin:0; }
@@ -44,8 +44,29 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 h3 { display:flex; justify-content:space-between; font-size:16px; margin:16px 0 4px; }
 .session { display:grid; grid-template-columns:1fr auto; gap:0 12px; padding:8px 0;
   border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.session select { margin-top:4px; max-width:100%; }
+select { font:inherit; min-height:40px; border-radius:10px; border:1px solid var(--line);
+  background:var(--card); color:var(--text); padding:0 8px; }
+.shares { color:var(--dim); font-size:14px; margin:0 0 8px; }
+.user { display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; margin:8px 0; overflow-wrap:anywhere; }
+.user label { display:flex; gap:10px; align-items:center; min-height:40px; cursor:pointer; }
+.user input { width:20px; height:20px; min-height:0; margin:0; accent-color:var(--accent); flex:none; }
+.user button { min-height:40px; font-size:14px; }
+#filters { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0; }
+#filters label { display:grid; gap:4px; color:var(--dim); font-size:14px; min-width:0; }
+#filters label:last-child { grid-column:1 / -1; }
+#filters input,#filters select { width:100%; min-width:0; font-size:16px; }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th,td { padding:6px 0; text-align:right; border-top:1px solid var(--line); }
+th:first-child,td:first-child { text-align:left; overflow-wrap:anywhere; }
+thead th { color:var(--dim); font-weight:400; font-size:14px; border:0; }
+.button { display:block; text-align:center; margin:8px 0; padding:11px; border-radius:10px;
+  background:var(--accent); color:#101418; font-weight:600; text-decoration:none; }
+.button:focus-visible { outline:3px solid #7ab8ff; outline-offset:2px; }
+#addUser { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin:8px 0; }
+#userError { color:var(--bad); }
 .session small { color:var(--dim); font-size:14px; grid-column:1; }
-.session b { grid-column:2; grid-row:1 / span 2; align-self:center; }
+.session b { grid-column:2; grid-row:1 / span 3; align-self:center; }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:320px; overflow:auto; }
 summary { cursor:pointer; min-height:28px; }
 /* Wide screens: everything on one page, only sessions and log scroll inside. */
@@ -117,6 +138,25 @@ summary { cursor:pointer; min-height:28px; }
     </section>
     <section class="card" id="sessionsCard" tabindex="0" aria-labelledby="sessionsTitle">
       <h2 id="sessionsTitle" data-t="sessions"></h2>
+      <details id="reportBox">
+        <summary data-t="report"></summary>
+        <div id="filters">
+          <label><span data-t="from"></span><input type="date" id="from"></label>
+          <label><span data-t="to"></span><input type="date" id="to"></label>
+          <label><span data-t="user"></span><select id="reportUser"></select></label>
+        </div>
+        <div id="report" aria-live="polite"></div>
+        <a id="csv" class="button" download="wallbox.csv" data-t="csv"></a>
+      </details>
+      <details id="userBox">
+        <summary data-t="manageUsers"></summary>
+        <div id="users"></div>
+        <form id="addUser">
+          <input id="userName" maxlength="40" autocomplete="off" required>
+          <button data-t="add"></button>
+        </form>
+        <div id="userError" role="alert"></div>
+      </details>
       <div id="sessions"></div>
     </section>
     <details class="card" id="logBox"><summary data-t="log"></summary><pre id="log" lang="en"></pre></details>
@@ -157,6 +197,23 @@ const TEXT = {
   surplus: ["Überschuss fürs Auto", "Surplus for car"],
   sessions: ["Ladevorgänge", "Charging sessions"],
   noSessions: ["Noch keine Ladevorgänge", "No sessions yet"],
+  report: ["Übersicht und Export", "Overview and export"],
+  from: ["Von", "From"],
+  to: ["Bis einschließlich", "Until (included)"],
+  all: ["Alle", "All"],
+  count: ["Ladevorgänge", "Sessions"],
+  energy: ["Energie", "Energy"],
+  total: ["Summe", "Total"],
+  csv: ["Als CSV herunterladen", "Download as CSV"],
+  manageUsers: ["Nutzer verwalten", "Manage users"],
+  defaultUser: ["Neue Ladevorgänge gehören zu:", "New sessions belong to:"],
+  add: ["Hinzufügen", "Add"],
+  remove: ["Entfernen", "Remove"],
+  confirmRemove: ["Nutzer entfernen? Alte Ladevorgänge bleiben zugeordnet.",
+                  "Remove user? Old sessions stay assigned."],
+  userName: ["Name", "Name"],
+  user: ["Nutzer", "User"],
+  noUser: ["Ohne Nutzer", "No user"],
   current: ["läuft", "current"],
   log: ["Protokoll", "Log"],
   old: ["Werte sind älter als 30 Sekunden", "Values are older than 30 seconds"],
@@ -190,6 +247,9 @@ const GERMAN = {
   "Unavailable": "nicht verfügbar",
   "Faulted": "Störung",
   "wrong password": "Falsches Passwort",
+  "invalid name": "Ungültiger Name",
+  "name already exists": "Name ist schon vorhanden",
+  "session log not available": "Datenbank nicht verfügbar",
 };
 
 let lang = "de";
@@ -255,12 +315,107 @@ function show(s) {
 const element = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
 const kwh = wh => num(wh / 1000, 2, "kWh");
 
-function showSessions(list) {
+async function change(path, body) {
+  $("userError").textContent = "";
+  try { await api(path, body); }
+  catch (error) { $("userError").textContent = fromServer(error.message); $("userBox").open = true; }
+  document.activeElement.blur();
+  sessionsLoaded = 0;
+  await refresh();
+}
+
+function showUsers(users) {
+  const active = users.filter(u => u.active), nodes = [];
+  if (active.length) nodes.push(element("p", t("defaultUser")));
+  for (const u of active.length ? [...active, {id: null, name: t("noUser"), default: !active.some(a => a.default)}] : []) {
+    const row = element("div", ""), label = element("label", ""), radio = element("input", "");
+    row.className = "user";
+    radio.type = "radio"; radio.name = "defaultUser"; radio.checked = u.default;
+    radio.onchange = () => change("/api/users/default", {user: u.id});
+    label.append(radio, element("span", u.name));
+    row.append(label);
+    if (u.id !== null) {
+      const button = element("button", t("remove"));
+      button.setAttribute("aria-label", `${t("remove")}: ${u.name}`);
+      button.onclick = () => confirm(`${u.name}: ${t("confirmRemove")}`) && change("/api/users/remove", {user: u.id});
+      row.append(button);
+    }
+    nodes.push(row);
+  }
+  $("users").replaceChildren(...nodes);
+}
+
+function userSelect(session, users) {
+  const select = element("select", "");
+  select.setAttribute("aria-label", t("user"));
+  for (const u of [{id: null, name: t("noUser"), active: true}, ...users]) {
+    if (!u.active && u.id !== session.user) continue;
+    const option = element("option", u.name);
+    option.value = u.id === null ? "" : u.id;
+    option.selected = u.id === session.user;
+    select.append(option);
+  }
+  select.onchange = () => change("/api/sessions/user",
+    {session: session.id, user: select.value === "" ? null : Number(select.value)});
+  return select;
+}
+
+let data = {users: [], sessions: []};
+
+// Selected period in seconds, the end day is included.
+function period() {
+  const at = (id, days) => {
+    const [y, m, d] = $(id).value.split("-").map(Number);
+    return y ? Math.floor(new Date(y, m - 1, d + days) / 1000) : null;
+  };
+  return [at("from", 0) ?? 0, at("to", 1) ?? 1e11];
+}
+
+function showReport() {
+  const chosen = $("reportUser").value || "all";
+  $("reportUser").replaceChildren(...[["all", t("all")], ...data.users.map(u => [String(u.id), u.name]),
+    ["none", t("noUser")]].map(([value, name]) => Object.assign(element("option", name), {value})));
+  $("reportUser").value = chosen;
+  const [begin, end] = period(), sums = new Map(), total = {count: 0, wh: 0};
+  for (const s of data.sessions) {
+    if (s.start < begin || s.start >= end) continue;
+    if (chosen !== "all" && chosen !== String(s.user ?? "none")) continue;
+    const sum = sums.get(s.user) || {count: 0, wh: 0};
+    for (const x of [sum, total]) { x.count += 1; x.wh += s.wh; }
+    sums.set(s.user, sum);
+  }
+  const names = new Map(data.users.map(u => [u.id, u.name]));
+  const row = (tag, ...cells) => {
+    const tr = element("tr", "");
+    tr.append(...cells.map(text => element(tag, text)));
+    return tr;
+  };
+  const table = element("table", ""), head = element("thead", ""), body = element("tbody", "");
+  head.append(row("th", t("user"), t("count"), t("energy")));
+  for (const [user, sum] of sums) body.append(row("td", names.get(user) || t("noUser"), sum.count, kwh(sum.wh)));
+  body.append(row("th", t("total"), total.count, kwh(total.wh)));
+  table.append(head, body);
+  $("report").replaceChildren(table);
+  $("csv").href = "/api/sessions.csv?" + new URLSearchParams({from: begin, to: end, user: chosen, lang});
+}
+
+function showSessions(answer) {
+  data = answer;
+  const {users, sessions: list} = data;
+  showUsers(users);
+  showReport();
+  const names = new Map(users.map(u => [u.id, u.name]));
   const day = t => new Date(t * 1000).toLocaleDateString(lang, {weekday: "short", day: "numeric", month: "short"});
   const clock = t => new Date(t * 1000).toLocaleTimeString(lang, {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
   const month = t => new Date(t * 1000).toLocaleDateString(lang, {month: "long", year: "numeric"});
   const totals = {}, nodes = [];
-  for (const s of list) totals[month(s.start)] = (totals[month(s.start)] || 0) + s.wh;
+  const shares = {};
+  for (const s of list) {
+    const m = month(s.start), name = names.get(s.user) || t("noUser");
+    totals[m] = (totals[m] || 0) + s.wh;
+    shares[m] = shares[m] || new Map();
+    shares[m].set(name, (shares[m].get(name) || 0) + s.wh);
+  }
   let current = null;
   for (const s of list) {
     if (month(s.start) !== current) {
@@ -268,6 +423,10 @@ function showSessions(list) {
       const head = element("h3", "");
       head.append(element("span", current), element("span", kwh(totals[current])));
       nodes.push(head);
+      if (users.length) {
+        const text = [...shares[current]].map(([name, wh]) => `${name}: ${kwh(wh)}`).join(", ");
+        nodes.push(Object.assign(element("p", text), {className: "shares"}));
+      }
     }
     const minutes = Math.round((s.end - s.start) / 60);
     const until = (day(s.end) === day(s.start) ? "" : day(s.end) + " ") + clock(s.end);
@@ -276,6 +435,7 @@ function showSessions(list) {
     row.append(element("span", day(s.start) + (s.open ? ", " + t("current") : "")),
       element("small", `${clock(s.start)} - ${until} (${Math.floor(minutes / 60)} h ${minutes % 60} min)`),
       element("b", kwh(s.wh)));
+    if (users.length) row.append(userSelect(s, users));
     nodes.push(row);
   }
   $("sessions").replaceChildren(...(nodes.length ? nodes : [element("p", t("noSessions"))]));
@@ -292,7 +452,9 @@ function offline(error) {
 async function refresh() {
   try {
     show(await api("/api/status"));
-    if (Date.now() - sessionsLoaded > 15000) {
+    // Do not rebuild the list while somebody uses a selection in it.
+    const busy = document.activeElement.tagName === "SELECT";
+    if (!busy && Date.now() - sessionsLoaded > 15000) {
       showSessions(await api("/api/sessions"));
       sessionsLoaded = Date.now();
     }
@@ -321,6 +483,22 @@ $("login").addEventListener("submit", async event => {
     await refresh();
   } catch (error) { $("loginError").textContent = fromServer(error.message); }
 });
+for (const id of ["from", "to", "reportUser"]) $(id).addEventListener("change", event => {
+  if (id === "reportUser") event.target.blur();
+  showReport();
+});
+{
+  // Start with the current month.
+  const now = new Date(), month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  $("from").value = month + "-01";
+  $("to").value = `${month}-${new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()}`;
+}
+$("addUser").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("userName").value;
+  $("userName").value = "";
+  await change("/api/users/add", {name});
+});
 
 function setLanguage(value) {
   lang = value;
@@ -329,6 +507,9 @@ function setLanguage(value) {
   for (const b of document.querySelectorAll("[data-lang]"))
     b.setAttribute("aria-pressed", b.dataset.lang === lang);
   $("modes").setAttribute("aria-label", t("mode"));
+  $("userName").placeholder = t("userName");
+  $("userName").setAttribute("aria-label", t("userName"));
+  $("userError").textContent = "";
   $("loginError").textContent = "";
   sessionsLoaded = 0;
 }
