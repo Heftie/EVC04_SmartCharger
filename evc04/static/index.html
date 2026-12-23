@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -17,7 +17,10 @@
 [hidden] { display:none !important; }
 body { margin:0 auto; max-width:560px; padding:calc(16px + env(safe-area-inset-top)) 16px 32px;
   background:var(--bg); color:var(--text); font:16px/1.45 system-ui,sans-serif; }
-h1 { font-size:20px; margin:0 0 12px; }
+header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+h1 { font-size:20px; margin:0; }
+#languages { display:flex; gap:4px; }
+#languages button { min-width:44px; min-height:40px; padding:0 8px; font-size:14px; }
 h2 { font-size:14px; margin:0 0 8px; color:var(--dim); font-weight:600; }
 .card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; }
 .notice { border:1px solid var(--accent); }
@@ -45,60 +48,158 @@ h3 { display:flex; justify-content:space-between; font-size:16px; margin:16px 0 
 .session b { grid-column:2; grid-row:1 / span 2; align-self:center; }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:320px; overflow:auto; }
 summary { cursor:pointer; min-height:28px; }
+/* Wide screens: everything on one page, only sessions and log scroll inside. */
+@media (min-width:900px) and (min-height:540px) {
+  body { max-width:1400px; height:100vh; height:100dvh; padding:12px 20px; display:flex; flex-direction:column; }
+  header,#modes,.notice,.error { flex:none; }
+  #login { width:400px; margin:40px auto; }
+  #app { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #cards { flex:1; min-height:0; display:grid; gap:12px; grid-template-columns:repeat(3,minmax(0,1fr));
+    grid-template-rows:auto minmax(150px,1fr);
+    grid-template-areas:"power house sessions" "phases log sessions"; }
+  #cards .card { margin:0; min-height:0; }
+  #powerCard { grid-area:power; } #phasesCard { grid-area:phases; } #houseCard { grid-area:house; }
+  #sessionsCard { grid-area:sessions; overflow:auto; }
+  #logBox { grid-area:log; overflow:auto; }
+  #logBox pre { max-height:none; margin-bottom:0; }
+}
 </style>
 </head>
 <body>
-<h1>Wallbox</h1>
+<header>
+  <h1>Wallbox</h1>
+  <div id="languages" role="group" aria-label="Sprache / Language">
+    <button type="button" data-lang="de" lang="de" aria-label="Deutsch">DE</button>
+    <button type="button" data-lang="en" lang="en" aria-label="English">EN</button>
+  </div>
+</header>
 <form id="login" class="card" hidden>
-  <label for="password">Password</label>
+  <label for="password" data-t="password"></label>
   <input id="password" type="password" autocomplete="current-password" required>
-  <button>Log in</button>
+  <button data-t="login"></button>
   <div id="loginError" role="alert"></div>
 </form>
 <main id="app" hidden>
-  <div id="dry" class="card notice" hidden>Dry run: decisions are shown, but nothing is sent to the wallbox.</div>
-  <div id="test" class="card notice" hidden>Test: PV surplus and full battery are simulated.</div>
+  <div id="dry" class="card notice" data-t="dry" hidden></div>
+  <div id="test" class="card notice" data-t="test" hidden></div>
   <div id="errors" class="card error" role="alert" hidden></div>
-  <div id="modes" role="group" aria-label="Charging mode">
-    <button data-mode="off">Off</button>
-    <button data-mode="pv">PV</button>
-    <button data-mode="now">Charge now</button>
+  <div id="modes" role="group">
+    <button data-mode="off" data-t="off"></button>
+    <button data-mode="pv" data-t="pv"></button>
+    <button data-mode="now" data-t="now"></button>
   </div>
-  <section class="card">
-    <div class="big" id="power">-</div>
-    <p id="reason" aria-live="polite"></p>
-    <dl>
-      <dt>Car</dt><dd id="car">-</dd>
-      <dt>Target current</dt><dd id="target">-</dd>
-      <dt>Set in wallbox</dt><dd id="setpoint">-</dd>
-      <dt>Since plugged in</dt><dd id="session">-</dd>
-    </dl>
-  </section>
-  <section class="card">
-    <h2 id="gridTitle">Grid current</h2>
-    <div class="phase"><span>L1</span><div class="bar"><i></i></div><span>-</span></div>
-    <div class="phase"><span>L2</span><div class="bar"><i></i></div><span>-</span></div>
-    <div class="phase"><span>L3</span><div class="bar"><i></i></div><span>-</span></div>
-  </section>
-  <section class="card">
-    <h2>House</h2>
-    <dl>
-      <dt id="gridLabel">Grid</dt><dd id="grid">-</dd>
-      <dt>PV</dt><dd id="pv">-</dd>
-      <dt>Battery</dt><dd id="soc">-</dd>
-      <dt id="batteryLabel">Battery power</dt><dd id="battery">-</dd>
-      <dt>Surplus for car</dt><dd id="surplus">-</dd>
-    </dl>
-  </section>
-  <section class="card">
-    <h2>Charging sessions</h2>
-    <div id="sessions"></div>
-  </section>
-  <details class="card" id="logBox"><summary>Log</summary><pre id="log"></pre></details>
+  <div id="cards">
+    <section class="card" id="powerCard">
+      <div class="big" id="power">-</div>
+      <p id="reason" aria-live="polite"></p>
+      <dl>
+        <dt data-t="car"></dt><dd id="car">-</dd>
+        <dt data-t="target"></dt><dd id="target">-</dd>
+        <dt data-t="setpoint"></dt><dd id="setpoint">-</dd>
+        <dt data-t="plugged"></dt><dd id="session">-</dd>
+      </dl>
+    </section>
+    <section class="card" id="phasesCard">
+      <h2 id="gridTitle"></h2>
+      <div class="phase"><span>L1</span><div class="bar"><i></i></div><span>-</span></div>
+      <div class="phase"><span>L2</span><div class="bar"><i></i></div><span>-</span></div>
+      <div class="phase"><span>L3</span><div class="bar"><i></i></div><span>-</span></div>
+    </section>
+    <section class="card" id="houseCard">
+      <h2 data-t="house"></h2>
+      <dl>
+        <dt id="gridLabel"></dt><dd id="grid">-</dd>
+        <dt data-t="solar"></dt><dd id="pv">-</dd>
+        <dt data-t="battery"></dt><dd id="soc">-</dd>
+        <dt id="batteryLabel"></dt><dd id="battery">-</dd>
+        <dt data-t="surplus"></dt><dd id="surplus">-</dd>
+      </dl>
+    </section>
+    <section class="card" id="sessionsCard" tabindex="0" aria-labelledby="sessionsTitle">
+      <h2 id="sessionsTitle" data-t="sessions"></h2>
+      <div id="sessions"></div>
+    </section>
+    <details class="card" id="logBox"><summary data-t="log"></summary><pre id="log" lang="en"></pre></details>
+  </div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const num = (v, digits, unit) => v == null ? "-" : v.toFixed(digits) + " " + unit;
+
+// Fixed texts by key: [German, English].
+const TEXT = {
+  password: ["Passwort", "Password"],
+  login: ["Anmelden", "Log in"],
+  dry: ["Testlauf: Entscheidungen werden angezeigt, aber nichts wird an die Wallbox gesendet.",
+        "Dry run: decisions are shown, but nothing is sent to the wallbox."],
+  test: ["Test: PV-Überschuss und volle Batterie sind simuliert.",
+         "Test: PV surplus and full battery are simulated."],
+  mode: ["Lademodus", "Charging mode"],
+  off: ["Aus", "Off"],
+  pv: ["PV", "PV"],
+  now: ["Sofort laden", "Charge now"],
+  car: ["Auto", "Car"],
+  connected: ["Angesteckt", "Connected"],
+  carCharging: ["lädt", "charging"],
+  unplugged: ["Nicht angesteckt", "Not connected"],
+  target: ["Freigegebener Strom", "Target current"],
+  setpoint: ["In Wallbox eingestellt", "Set in wallbox"],
+  plugged: ["Seit dem Einstecken", "Since plugged in"],
+  paused: ["Pausiert", "Paused"],
+  phases: ["Netzstrom, Grenze", "Grid current, limit"],
+  house: ["Haus", "House"],
+  gridImport: ["Netzbezug", "Grid import"],
+  gridExport: ["Einspeisung", "Grid export"],
+  solar: ["PV-Leistung", "PV power"],
+  battery: ["Batterie", "Battery"],
+  batteryPower: ["Batterieleistung", "Battery power"],
+  charging: ["Batterie lädt", "Battery charging"],
+  discharging: ["Batterie entlädt", "Battery discharging"],
+  surplus: ["Überschuss fürs Auto", "Surplus for car"],
+  sessions: ["Ladevorgänge", "Charging sessions"],
+  noSessions: ["Noch keine Ladevorgänge", "No sessions yet"],
+  current: ["läuft", "current"],
+  log: ["Protokoll", "Log"],
+  old: ["Werte sind älter als 30 Sekunden", "Values are older than 30 seconds"],
+  offline: ["Keine Verbindung zur Steuerung", "No connection to the controller"],
+};
+
+// German for texts that the server sends in English.
+const GERMAN = {
+  "Starting": "Startet",
+  "Off": "Aus",
+  "Charging": "Lädt",
+  "Charging allowed": "Laden freigegeben",
+  "Charging, limited by grid current": "Lädt, begrenzt durch Netzstrom",
+  "Charging allowed, limited by grid current": "Laden freigegeben, begrenzt durch Netzstrom",
+  "Charging at minimum, surplus is low": "Lädt mit Minimum, wenig Überschuss",
+  "Charging allowed at minimum, surplus is low": "Laden mit Minimum freigegeben, wenig Überschuss",
+  "Charging with PV surplus": "Lädt mit PV-Überschuss",
+  "Charging allowed with PV surplus": "Laden mit PV-Überschuss freigegeben",
+  "Waiting for PV surplus": "Wartet auf PV-Überschuss",
+  "Waiting for full house battery": "Wartet auf volle Hausbatterie",
+  "Paused: no current data from Fronius": "Pausiert: keine aktuellen Daten vom Fronius",
+  "Paused: wallbox allows less than 6 A": "Pausiert: Wallbox erlaubt weniger als 6 A",
+  "Paused: house load leaves less than 6 A": "Pausiert: Hauslast lässt weniger als 6 A übrig",
+  "Paused: not enough PV surplus": "Pausiert: zu wenig PV-Überschuss",
+  "Available": "bereit",
+  "Preparing": "bereitet vor",
+  "Paused by wallbox": "pausiert durch Wallbox",
+  "Paused by car": "pausiert durch Auto",
+  "Finishing": "wird beendet",
+  "Reserved": "reserviert",
+  "Unavailable": "nicht verfügbar",
+  "Faulted": "Störung",
+  "wrong password": "Falsches Passwort",
+};
+
+let lang = "de";
+try { if (localStorage.getItem("language") === "en") lang = "en"; } catch (error) { /* storage blocked */ }
+const t = key => TEXT[key][lang === "de" ? 0 : 1];
+const fromServer = text => lang === "en" ? text
+  : GERMAN[text] || text.replace(/^Starting in (\d+) s$/, "Startet in $1 s");
+
+const num = (v, digits, unit) => v == null ? "-" : v.toLocaleString(lang,
+  {minimumFractionDigits: digits, maximumFractionDigits: digits}) + " " + unit;
 const kw = w => num(w == null ? null : w / 1000, 2, "kW");
 
 async function api(path, body) {
@@ -119,7 +220,7 @@ function show(s) {
   $("dry").hidden = !s.dry_run;
   $("test").hidden = s.test_surplus_w == null;
   const errors = [...(s.errors || [])];
-  if (s.time && Date.now() / 1000 - s.time > 30) errors.push("Values are older than 30 seconds");
+  if (s.time && Date.now() / 1000 - s.time > 30) errors.push(t("old"));
   $("errors").hidden = !errors.length;
   $("errors").textContent = errors.join("\n");
   for (const b of document.querySelectorAll("[data-mode]"))
@@ -127,23 +228,26 @@ function show(s) {
   const box = s.wallbox || {}, site = s.site || {};
   $("power").textContent = kw(box.power);
   // The car decides whether it uses the current it is offered.
-  $("reason").textContent = box.state === "Charging" ? s.reason : s.reason.replace(/^Charging/, "Charging allowed");
-  $("car").textContent = box.state ? (box.connected ? "Connected, " : "Not connected, ") + box.state.toLowerCase() : "-";
-  $("target").textContent = s.target_a === 0 ? "Paused" : num(s.target_a, 0, "A");
+  $("reason").textContent = fromServer(box.state === "Charging" ? s.reason
+    : s.reason.replace(/^Charging/, "Charging allowed"));
+  $("car").textContent = box.state ? t(box.connected ? "connected" : "unplugged") + ", "
+    + (box.state === "Charging" ? t("carCharging")
+      : lang === "en" ? box.state.toLowerCase() : fromServer(box.state)) : "-";
+  $("target").textContent = s.target_a === 0 ? t("paused") : num(s.target_a, 0, "A");
   $("setpoint").textContent = num(box.setpoint, 0, "A");
   $("session").textContent = kw(box.session_wh).replace("kW", "kWh");
-  $("gridTitle").textContent = "Grid current, limit " + num(s.max_grid_a, 0, "A");
+  $("gridTitle").textContent = t("phases") + " " + num(s.max_grid_a, 0, "A");
   document.querySelectorAll(".phase").forEach((row, i) => {
     const amps = site.currents ? site.currents[i] : null;
     row.querySelector("i").style.width = Math.min(100, Math.max(0, amps / s.max_grid_a * 100)) + "%";
     row.lastElementChild.textContent = num(amps, 1, "A");
   });
-  $("gridLabel").textContent = site.power < 0 ? "Grid export" : "Grid import";
+  $("gridLabel").textContent = site.power < 0 ? t("gridExport") : t("gridImport");
   $("grid").textContent = kw(site.power == null ? null : Math.abs(site.power));
   $("pv").textContent = kw(site.pv_power);
   $("soc").textContent = num(site.soc, 1, "%");
-  $("batteryLabel").textContent = site.battery_power > 0 ? "Battery discharging"
-    : site.battery_power < 0 ? "Battery charging" : "Battery power";
+  $("batteryLabel").textContent = site.battery_power > 0 ? t("discharging")
+    : site.battery_power < 0 ? t("charging") : t("batteryPower");
   $("battery").textContent = kw(site.battery_power == null ? null : Math.abs(site.battery_power));
   $("surplus").textContent = kw(s.surplus_w == null ? null : Math.max(0, s.surplus_w));
 }
@@ -152,9 +256,9 @@ const element = (tag, text) => Object.assign(document.createElement(tag), {textC
 const kwh = wh => num(wh / 1000, 2, "kWh");
 
 function showSessions(list) {
-  const day = t => new Date(t * 1000).toLocaleDateString([], {weekday: "short", day: "numeric", month: "short"});
-  const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
-  const month = t => new Date(t * 1000).toLocaleDateString([], {month: "long", year: "numeric"});
+  const day = t => new Date(t * 1000).toLocaleDateString(lang, {weekday: "short", day: "numeric", month: "short"});
+  const clock = t => new Date(t * 1000).toLocaleTimeString(lang, {hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+  const month = t => new Date(t * 1000).toLocaleDateString(lang, {month: "long", year: "numeric"});
   const totals = {}, nodes = [];
   for (const s of list) totals[month(s.start)] = (totals[month(s.start)] || 0) + s.wh;
   let current = null;
@@ -169,12 +273,12 @@ function showSessions(list) {
     const until = (day(s.end) === day(s.start) ? "" : day(s.end) + " ") + clock(s.end);
     const row = element("div", "");
     row.className = "session";
-    row.append(element("span", day(s.start) + (s.open ? ", current" : "")),
+    row.append(element("span", day(s.start) + (s.open ? ", " + t("current") : "")),
       element("small", `${clock(s.start)} - ${until} (${Math.floor(minutes / 60)} h ${minutes % 60} min)`),
       element("b", kwh(s.wh)));
     nodes.push(row);
   }
-  $("sessions").replaceChildren(...(nodes.length ? nodes : [element("p", "No sessions yet")]));
+  $("sessions").replaceChildren(...(nodes.length ? nodes : [element("p", t("noSessions"))]));
 }
 
 let sessionsLoaded = 0;
@@ -182,7 +286,7 @@ let sessionsLoaded = 0;
 function offline(error) {
   if (error.message === "login") return;
   $("errors").hidden = false;
-  $("errors").textContent = "No connection to the controller";
+  $("errors").textContent = t("offline");
 }
 
 async function refresh() {
@@ -215,8 +319,26 @@ $("login").addEventListener("submit", async event => {
     await api("/api/login", {password: $("password").value});
     $("password").value = "";
     await refresh();
-  } catch (error) { $("loginError").textContent = error.message; }
+  } catch (error) { $("loginError").textContent = fromServer(error.message); }
 });
+
+function setLanguage(value) {
+  lang = value;
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = t(node.dataset.t);
+  for (const b of document.querySelectorAll("[data-lang]"))
+    b.setAttribute("aria-pressed", b.dataset.lang === lang);
+  $("modes").setAttribute("aria-label", t("mode"));
+  $("loginError").textContent = "";
+  sessionsLoaded = 0;
+}
+$("languages").addEventListener("click", event => {
+  if (!event.target.dataset.lang) return;
+  setLanguage(event.target.dataset.lang);
+  try { localStorage.setItem("language", lang); } catch (error) { /* storage blocked */ }
+  if (!$("app").hidden) refresh();
+});
+setLanguage(lang);
 poll();
 </script>
 </body>

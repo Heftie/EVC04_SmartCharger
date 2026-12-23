@@ -1,18 +1,20 @@
 import http.client
 import json
 import os
+import re
 import socket
 import socketserver
 import struct
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 
 from evc04 import config
 from evc04.fronius import Fronius, SiteData, parse_dc, parse_meter
 from evc04.modbus import ModbusError
 from evc04.service import RecentLog, Service, State
-from evc04.wallbox import Wallbox
+from evc04.wallbox import STATES, Wallbox
 from evc04.web import Auth, make_server
 
 PASSWORD = "correct horse"
@@ -105,6 +107,19 @@ class Parsing(unittest.TestCase):
         self.assertEqual(parse_dc(block), (5000, 700))
         with self.assertRaises(ModbusError):
             parse_dc(dc_block({"MPPT 1": 1}))
+
+
+class Translation(unittest.TestCase):
+    def test_german_for_all_server_texts(self):
+        folder = Path(__file__).parent.parent / "evc04"
+        page = (folder / "static" / "index.html").read_text(encoding="utf-8")
+        source = (folder / "controller.py").read_text(encoding="utf-8")
+        texts = set(re.findall(r'(?<!")"((?:Off|Paused|Waiting|Charging|Starting)[^"{]*)"', source))
+        self.assertGreater(len(texts), 10)
+        for text in texts | set(STATES):
+            variants = {text, text.replace("Charging", "Charging allowed", 1)}
+            for variant in variants:
+                self.assertTrue(f'"{variant}": "' in page, f"no German text for: {variant}")
 
 
 class Configuration(unittest.TestCase):

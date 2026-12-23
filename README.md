@@ -61,6 +61,9 @@ Open `http://<raspberry-ip>` and log in. If the browser enforces HTTPS
 The page uses plain HTTP. Do not forward the port to the internet; use a VPN
 for access from outside.
 
+The page is in German, with English as an option (DE/EN, saved per browser).
+The log is always in English.
+
 ## Going live
 
 The service starts with `dry_run = true` and writes nothing to the wallbox.
