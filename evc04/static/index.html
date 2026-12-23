@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Wallbox">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Wallbox</title>
+<style>
+:root { color-scheme: dark; --bg:#101418; --card:#1b2128; --line:#303a45; --text:#eef2f5;
+  --dim:#a3b0bc; --accent:#ffd147; --bad:#ff8a7a; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0 auto; max-width:560px; padding:calc(16px + env(safe-area-inset-top)) 16px 32px;
+  background:var(--bg); color:var(--text); font:16px/1.45 system-ui,sans-serif; }
+h1 { font-size:20px; margin:0 0 12px; }
+h2 { font-size:14px; margin:0 0 8px; color:var(--dim); font-weight:600; }
+.card { background:var(--card); border-radius:12px; padding:16px; margin-bottom:12px; }
+.notice { border:1px solid var(--accent); }
+.error { border:1px solid var(--bad); color:var(--bad); }
+#modes { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:12px; }
+button,input { font:inherit; min-height:48px; border-radius:10px; border:1px solid var(--line);
+  background:var(--card); color:var(--text); padding:0 12px; }
+button { cursor:pointer; }
+button[aria-pressed=true],#login button { background:var(--accent); border-color:var(--accent);
+  color:#101418; font-weight:600; }
+button:focus-visible,input:focus-visible,summary:focus-visible { outline:3px solid #7ab8ff; outline-offset:2px; }
+#login { display:grid; gap:12px; }
+.big { font-size:40px; font-weight:650; line-height:1.1; font-variant-numeric:tabular-nums; }
+dl { display:grid; grid-template-columns:1fr auto; gap:6px 12px; margin:0; }
+dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
+.phase { display:grid; grid-template-columns:28px 1fr 72px; gap:10px; align-items:center; margin:6px 0;
+  font-variant-numeric:tabular-nums; }
+.phase span:last-child { text-align:right; }
+.bar { height:10px; border-radius:5px; background:var(--line); overflow:hidden; }
+.bar i { display:block; height:100%; width:0; background:var(--accent); }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:320px; overflow:auto; }
+summary { cursor:pointer; min-height:28px; }
+</style>
+</head>
+<body>
+<h1>Wallbox</h1>
+<form id="login" class="card" hidden>
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button>Log in</button>
+  <div id="loginError" role="alert"></div>
+</form>
+<main id="app" hidden>
+  <div id="dry" class="card notice" hidden>Dry run: decisions are shown, but nothing is sent to the wallbox.</div>
+  <div id="test" class="card notice" hidden>Test: PV surplus and full battery are simulated.</div>
+  <div id="errors" class="card error" role="alert" hidden></div>
+  <div id="modes" role="group" aria-label="Charging mode">
+    <button data-mode="off">Off</button>
+    <button data-mode="pv">PV</button>
+    <button data-mode="now">Charge now</button>
+  </div>
+  <section class="card">
+    <div class="big" id="power">-</div>
+    <p id="reason" aria-live="polite"></p>
+    <dl>
+      <dt>Car</dt><dd id="car">-</dd>
+      <dt>Target current</dt><dd id="target">-</dd>
+      <dt>Set in wallbox</dt><dd id="setpoint">-</dd>
+      <dt>Session</dt><dd id="session">-</dd>
+    </dl>
+  </section>
+  <section class="card">
+    <h2 id="gridTitle">Grid current</h2>
+    <div class="phase"><span>L1</span><div class="bar"><i></i></div><span>-</span></div>
+    <div class="phase"><span>L2</span><div class="bar"><i></i></div><span>-</span></div>
+    <div class="phase"><span>L3</span><div class="bar"><i></i></div><span>-</span></div>
+  </section>
+  <section class="card">
+    <h2>House</h2>
+    <dl>
+      <dt id="gridLabel">Grid</dt><dd id="grid">-</dd>
+      <dt>PV</dt><dd id="pv">-</dd>
+      <dt>Battery</dt><dd id="soc">-</dd>
+      <dt id="batteryLabel">Battery power</dt><dd id="battery">-</dd>
+      <dt>Surplus for car</dt><dd id="surplus">-</dd>
+    </dl>
+  </section>
+  <details class="card" id="logBox"><summary>Log</summary><pre id="log"></pre></details>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const num = (v, digits, unit) => v == null ? "-" : v.toFixed(digits) + " " + unit;
+const kw = w => num(w == null ? null : w / 1000, 2, "kW");
+
+async function api(path, body) {
+  const options = {signal: AbortSignal.timeout(8000)};
+  if (body) Object.assign(options, {method: "POST", body: JSON.stringify(body),
+    headers: {"Content-Type": "application/json"}});
+  const response = await fetch(path, options);
+  if (response.status === 401 && path !== "/api/login") {
+    $("login").hidden = false; $("app").hidden = true;
+    throw new Error("login");
+  }
+  if (!response.ok) throw new Error((await response.json()).error);
+  return response.json();
+}
+
+function show(s) {
+  $("login").hidden = true; $("app").hidden = false;
+  $("dry").hidden = !s.dry_run;
+  $("test").hidden = s.test_surplus_w == null;
+  const errors = [...(s.errors || [])];
+  if (s.time && Date.now() / 1000 - s.time > 30) errors.push("Values are older than 30 seconds");
+  $("errors").hidden = !errors.length;
+  $("errors").textContent = errors.join("\n");
+  for (const b of document.querySelectorAll("[data-mode]"))
+    b.setAttribute("aria-pressed", b.dataset.mode === s.mode);
+  const box = s.wallbox || {}, site = s.site || {};
+  $("power").textContent = kw(box.power);
+  // The car decides whether it uses the current it is offered.
+  $("reason").textContent = box.state === "Charging" ? s.reason : s.reason.replace(/^Charging/, "Charging allowed");
+  $("car").textContent = box.state ? (box.connected ? "Connected, " : "Not connected, ") + box.state.toLowerCase() : "-";
+  $("target").textContent = s.target_a === 0 ? "Paused" : num(s.target_a, 0, "A");
+  $("setpoint").textContent = num(box.setpoint, 0, "A");
+  $("session").textContent = kw(box.session_wh).replace("kW", "kWh");
+  $("gridTitle").textContent = "Grid current, limit " + num(s.max_grid_a, 0, "A");
+  document.querySelectorAll(".phase").forEach((row, i) => {
+    const amps = site.currents ? site.currents[i] : null;
+    row.querySelector("i").style.width = Math.min(100, Math.max(0, amps / s.max_grid_a * 100)) + "%";
+    row.lastElementChild.textContent = num(amps, 1, "A");
+  });
+  $("gridLabel").textContent = site.power < 0 ? "Grid export" : "Grid import";
+  $("grid").textContent = kw(site.power == null ? null : Math.abs(site.power));
+  $("pv").textContent = kw(site.pv_power);
+  $("soc").textContent = num(site.soc, 1, "%");
+  $("batteryLabel").textContent = site.battery_power > 0 ? "Battery discharging"
+    : site.battery_power < 0 ? "Battery charging" : "Battery power";
+  $("battery").textContent = kw(site.battery_power == null ? null : Math.abs(site.battery_power));
+  $("surplus").textContent = kw(s.surplus_w == null ? null : Math.max(0, s.surplus_w));
+}
+
+function offline(error) {
+  if (error.message === "login") return;
+  $("errors").hidden = false;
+  $("errors").textContent = "No connection to the controller";
+}
+
+async function refresh() {
+  try {
+    show(await api("/api/status"));
+    if ($("logBox").open) $("log").textContent = (await api("/api/log")).reverse().join("\n");
+  } catch (error) { offline(error); }
+}
+
+async function poll() {
+  if (!document.hidden) await refresh();
+  setTimeout(poll, 2000);
+}
+
+$("modes").addEventListener("click", async event => {
+  const mode = event.target.dataset.mode;
+  if (!mode) return;
+  try { await api("/api/mode", {mode}); await refresh(); } catch (error) { offline(error); }
+});
+$("logBox").addEventListener("toggle", refresh);
+document.addEventListener("visibilitychange", () => document.hidden || refresh());
+$("login").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("loginError").textContent = "";
+  try {
+    await api("/api/login", {password: $("password").value});
+    $("password").value = "";
+    await refresh();
+  } catch (error) { $("loginError").textContent = error.message; }
+});
+poll();
+</script>
+</body>
+</html>

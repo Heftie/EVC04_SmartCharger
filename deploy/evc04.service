@@ -1,0 +1,20 @@
+[Unit]
+Description=EVC04 SmartCharger
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=evc04
+WorkingDirectory=/opt/evc04-smartcharger
+ExecStart=/usr/bin/python3 -m evc04 --config /etc/evc04/config.toml --state /var/lib/evc04/state.json
+StateDirectory=evc04
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

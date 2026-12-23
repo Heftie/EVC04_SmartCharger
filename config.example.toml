@@ -1,0 +1,43 @@
+# Copy to config.toml and adjust. Commented values are the defaults.
+
+[fronius]
+host = "192.168.178.115"
+# port = 502
+# meter_unit = 200
+
+[wallbox]
+host = "192.168.178.116"
+# port = 502
+# Current the wallbox uses when this service stops answering.
+# Written to the wallbox only when dry_run is false.
+failsafe_current_a = 6
+
+[service]
+# true: read and log only, write nothing to the wallbox.
+dry_run = true
+# Test only: PV mode assumes a full battery and this surplus in W. The grid
+# limit still uses real meter values. The car may charge from grid or battery.
+# test_surplus_w = 7000
+# interval_s = 2.0
+# Pause charging when Fronius data is older than this.
+# stale_after_s = 10.0
+
+[web]
+# host = "0.0.0.0"
+# port = 8080
+password = "change-me"
+
+[control]
+max_grid_current_a = 35.0
+margin_a = 1.0
+max_charge_current_a = 16
+# PV mode starts at soc_start and stops below soc_stop (house battery, %).
+soc_start = 99.0
+soc_stop = 97.0
+# start_delay_s = 180
+# stop_delay_s = 300
+# min_run_s = 600
+# min_pause_s = 180
+# increase_delay_s = 15
+# overload_delay_s = 5
+# smoothing_s = 20
