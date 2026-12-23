@@ -90,6 +90,36 @@ class ChargeNow(unittest.TestCase):
         self.assertEqual(set(house.run(176)), {0})
         self.assertGreater(house.run(10)[-1], 0)
 
+    def lagging(self, house, box_amps, meter_amps):
+        """One cycle in which wallbox and meter disagree about the car."""
+        box = WallboxData("Charging", True, (float(box_amps),) * 3, box_amps * 690.0, 0, 16, 0)
+        house.amps = meter_amps
+        house.ctl.step(house.now, "now", house.site(), box)
+        house.now += 2
+        house.amps = house.ctl.current
+        return house.amps
+
+    def test_lagging_wallbox_value_does_not_pause(self):
+        house = House()
+        house.load[0] = 26.0
+        self.assertEqual(house.run(2), [8])
+        self.assertEqual(self.lagging(house, 0, 8), 8)
+        self.assertEqual(set(house.run(20)), {8})
+
+    def test_lower_limit_is_applied_when_confirmed(self):
+        house = House()
+        house.load[0] = 20.0
+        house.run(2)
+        self.assertEqual(self.lagging(house, 4, 10), 14)
+        self.assertEqual(self.lagging(house, 4, 10), 8)
+
+    def test_overload_is_not_delayed_by_confirmation(self):
+        house = House()
+        house.load[0] = 20.0
+        house.run(20)
+        house.load[0] = 25.0
+        self.assertEqual(house.run(2), [9])
+
     def test_lost_data_pauses(self):
         house = House()
         house.run(20)

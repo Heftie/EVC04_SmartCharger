@@ -77,7 +77,7 @@ Check these points with a charging car:
 
 1. "Off" pauses and "Charge now" resumes charging.
 2. After `sudo systemctl stop evc04` the wallbox falls back to 6 A within about
-   20 s. **This also applies in modes Off and PV: without the service the car
+   30 s. **This also applies in modes Off and PV: without the service the car
    may charge at the failsafe current.**
 3. Switch on large loads and check that the current drops.
 
@@ -85,7 +85,8 @@ Check these points with a charging car:
 
 | Situation | Reaction |
 |---|---|
-| House load rises | Current is reduced in the next cycle (2 s) |
+| Grid current above the limit minus margin | Current is reduced in the next cycle (2 s) |
+| Less current available, but grid current still fine | Current is reduced after a second reading (4 s) |
 | House load falls | Current is raised after 15 s |
 | Less than 6 A left | Pause after 5 s, at once if nothing is left |
 | PV: battery at 99 % or full, surplus above about 4.1 kW for 3 min | Start |

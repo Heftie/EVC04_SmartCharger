@@ -62,6 +62,7 @@ class Controller:
         self.surplus = None    # smoothed W
         self.limit = None      # A
         self._last_time = None
+        self._dip = None       # unconfirmed lower limit in A
         self._reset(0)
 
     def _reset(self, current):
@@ -80,7 +81,7 @@ class Controller:
         return 0
 
     def _observe(self, now, site, box):
-        self.limit = grid_limit(self.cfg, site.grid_currents, box.currents)
+        self.limit = self._confirmed_limit(site, box)
         # Battery discharge is not surplus: without this term the house battery
         # would feed the car while the meter shows zero.
         surplus = box.power - site.grid_power - max(site.battery_power, 0.0)
@@ -97,9 +98,27 @@ class Controller:
         if self.test_surplus_w is not None:
             self.surplus, self.battery_ready = float(self.test_surplus_w), True
 
+    def _confirmed_limit(self, site, box):
+        """Ignore a lower limit for one cycle while the grid current is fine.
+
+        When the car ramps up, the meter can show the new current before the
+        wallbox does. The difference then looks like additional house load. A
+        real overload shows up in the meter and is handled at once.
+        """
+        limit = grid_limit(self.cfg, site.grid_currents, box.currents)
+        allowed = self.cfg.max_grid_current_a - self.cfg.margin_a
+        if limit >= self.current or max(site.grid_currents) > allowed:
+            self._dip = None
+            return limit
+        if self._dip is None:
+            self._dip = limit
+            return self.current
+        limit, self._dip = max(limit, self._dip), limit
+        return limit
+
     def no_data(self, now):
         """Site data is too old: the grid limit cannot be guaranteed."""
-        self.surplus = self.limit = None
+        self.surplus = self.limit = self._dip = None
         return self._pause(now, "Paused: no current data from Fronius")
 
     def step(self, now, mode, site, box):
