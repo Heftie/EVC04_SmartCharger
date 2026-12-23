@@ -95,6 +95,16 @@ Check these points with a charging car:
 While PV mode bridges a cloud, the car charges at 6 A from the house battery or
 the grid. All values can be changed in the `[control]` section.
 
+## Charging sessions
+
+The web page lists each charging session with period and energy, plus totals per
+month. A session ends when the car is unplugged or after one hour without
+charging. The period runs from the first to the last charging power and
+includes shorter pauses. Energy comes from the counter of the wallbox.
+
+Data is stored in `/var/lib/evc04/sessions.db` (SQLite). Copy this file as a
+backup.
+
 ## Development
 
 ```sh

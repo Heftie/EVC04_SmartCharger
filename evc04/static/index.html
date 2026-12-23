@@ -38,6 +38,11 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 .phase span:last-child { text-align:right; }
 .bar { height:10px; border-radius:5px; background:var(--line); overflow:hidden; }
 .bar i { display:block; height:100%; width:0; background:var(--accent); }
+h3 { display:flex; justify-content:space-between; font-size:16px; margin:16px 0 4px; }
+.session { display:grid; grid-template-columns:1fr auto; gap:0 12px; padding:8px 0;
+  border-top:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.session small { color:var(--dim); font-size:14px; grid-column:1; }
+.session b { grid-column:2; grid-row:1 / span 2; align-self:center; }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; max-height:320px; overflow:auto; }
 summary { cursor:pointer; min-height:28px; }
 </style>
@@ -66,7 +71,7 @@ summary { cursor:pointer; min-height:28px; }
       <dt>Car</dt><dd id="car">-</dd>
       <dt>Target current</dt><dd id="target">-</dd>
       <dt>Set in wallbox</dt><dd id="setpoint">-</dd>
-      <dt>Session</dt><dd id="session">-</dd>
+      <dt>Since plugged in</dt><dd id="session">-</dd>
     </dl>
   </section>
   <section class="card">
@@ -84,6 +89,10 @@ summary { cursor:pointer; min-height:28px; }
       <dt id="batteryLabel">Battery power</dt><dd id="battery">-</dd>
       <dt>Surplus for car</dt><dd id="surplus">-</dd>
     </dl>
+  </section>
+  <section class="card">
+    <h2>Charging sessions</h2>
+    <div id="sessions"></div>
   </section>
   <details class="card" id="logBox"><summary>Log</summary><pre id="log"></pre></details>
 </main>
@@ -139,6 +148,37 @@ function show(s) {
   $("surplus").textContent = kw(s.surplus_w == null ? null : Math.max(0, s.surplus_w));
 }
 
+const element = (tag, text) => Object.assign(document.createElement(tag), {textContent: text});
+const kwh = wh => num(wh / 1000, 2, "kWh");
+
+function showSessions(list) {
+  const day = t => new Date(t * 1000).toLocaleDateString([], {weekday: "short", day: "numeric", month: "short"});
+  const clock = t => new Date(t * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const month = t => new Date(t * 1000).toLocaleDateString([], {month: "long", year: "numeric"});
+  const totals = {}, nodes = [];
+  for (const s of list) totals[month(s.start)] = (totals[month(s.start)] || 0) + s.wh;
+  let current = null;
+  for (const s of list) {
+    if (month(s.start) !== current) {
+      current = month(s.start);
+      const head = element("h3", "");
+      head.append(element("span", current), element("span", kwh(totals[current])));
+      nodes.push(head);
+    }
+    const minutes = Math.round((s.end - s.start) / 60);
+    const until = (day(s.end) === day(s.start) ? "" : day(s.end) + " ") + clock(s.end);
+    const row = element("div", "");
+    row.className = "session";
+    row.append(element("span", day(s.start) + (s.open ? ", current" : "")),
+      element("small", `${clock(s.start)} - ${until} (${Math.floor(minutes / 60)} h ${minutes % 60} min)`),
+      element("b", kwh(s.wh)));
+    nodes.push(row);
+  }
+  $("sessions").replaceChildren(...(nodes.length ? nodes : [element("p", "No sessions yet")]));
+}
+
+let sessionsLoaded = 0;
+
 function offline(error) {
   if (error.message === "login") return;
   $("errors").hidden = false;
@@ -148,6 +188,10 @@ function offline(error) {
 async function refresh() {
   try {
     show(await api("/api/status"));
+    if (Date.now() - sessionsLoaded > 15000) {
+      showSessions(await api("/api/sessions"));
+      sessionsLoaded = Date.now();
+    }
     if ($("logBox").open) $("log").textContent = (await api("/api/log")).reverse().join("\n");
   } catch (error) { offline(error); }
 }

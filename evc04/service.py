@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import secrets
+import sqlite3
 import threading
 import time
 from collections import deque
@@ -10,6 +11,7 @@ from collections import deque
 from .controller import MODES, Controller
 from .fronius import Fronius
 from .modbus import ModbusError
+from .sessions import SessionLog
 from .wallbox import Wallbox
 
 log = logging.getLogger("evc04")
@@ -55,11 +57,13 @@ class State:
 
 
 class Service:
-    def __init__(self, config, state, fronius=None, wallbox=None):
+    def __init__(self, config, state, fronius=None, wallbox=None, sessions=None):
         self.config, self.state = config, state
         self.fronius = fronius or Fronius(config.fronius_host, config.fronius_port,
                                           config.meter_unit)
         self.wallbox = wallbox or Wallbox(config.wallbox_host, config.wallbox_port)
+        self.sessions = sessions or SessionLog(
+            os.path.join(os.path.dirname(state.path), "sessions.db"))
         self.controller = Controller(config.control, config.test_surplus_w)
         self.lock = threading.Lock()
         self.wake = threading.Event()
@@ -88,7 +92,7 @@ class Service:
         """Run a device action. Log only when its result changes."""
         try:
             result = action()
-        except (OSError, ModbusError) as err:
+        except (OSError, ModbusError, sqlite3.Error) as err:
             if name not in self.failed:
                 log.warning("%s not available: %s", name, err)
             self.failed[name] = str(err)
@@ -121,6 +125,9 @@ class Service:
         if box and not self.config.dry_run:
             self._try("Wallbox control", lambda: self.wallbox.apply(
                 ctl.current, self.config.failsafe_current_a))
+        if box:
+            self._try("Session log", lambda: self.sessions.update(
+                time.time(), box.connected, box.power, box.session_wh))
         self._log_decision()
         self._publish(mode, site, box)
 
@@ -177,6 +184,7 @@ class Service:
             self.cycle(begin)
             if not self.stopping:
                 self.wake.wait(max(0.2, self.config.interval_s - (time.monotonic() - begin)))
+        self._try("Session log", self.sessions.flush)
         self.wallbox.close()
         self.fronius.close()
         log.info("Stopped")

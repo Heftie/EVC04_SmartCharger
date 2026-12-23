@@ -179,6 +179,14 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(service.get_status()["errors"], [])
         self.assertEqual(self.box.writes[-1], (6000, 1))
 
+    def test_broken_session_log_does_not_stop_control(self):
+        service = self.start(dry_run=False)
+        service.sessions.path = self.folder.name  # a folder is no database
+        service.set_mode("now")
+        service.cycle(100.0)
+        self.assertEqual(self.box.units[255][5004], 13)
+        self.assertIn("Session log", service.get_status()["errors"][0])
+
     def test_mode_survives_restart(self):
         self.start().set_mode("pv")
         self.assertEqual(State(self.path).mode, "pv")
@@ -215,11 +223,13 @@ class Web(unittest.TestCase):
         self.assertEqual(self.call("GET", "/").status, 200)
         self.assertEqual(self.call("GET", "/api/status").status, 401)
         self.assertEqual(self.call("GET", "/api/log").status, 401)
+        self.assertEqual(self.call("GET", "/api/sessions").status, 401)
         self.assertEqual(self.call("POST", "/api/mode", {"mode": "now"}).status, 401)
         self.assertEqual(self.call("POST", "/api/login", {"password": "wrong"}).status, 401)
         response = self.call("POST", "/api/login", {"password": PASSWORD})
         cookie = response.getheader("Set-Cookie").split(";")[0]
         self.assertEqual(self.call("GET", "/api/status", cookie=cookie).status, 200)
+        self.assertEqual(self.call("GET", "/api/sessions", cookie=cookie).status, 200)
         self.assertEqual(self.call("POST", "/api/mode", {"mode": "pv"}, cookie).status, 200)
         self.assertEqual(self.service.state.mode, "pv")
         self.assertEqual(self.call("POST", "/api/mode", {"mode": "x"}, cookie).status, 400)

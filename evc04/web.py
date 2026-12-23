@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import sqlite3
 import threading
 import time
 from http.cookies import CookieError, SimpleCookie
@@ -81,14 +82,19 @@ def make_server(host, port, service, auth, recent_log):
             if path in FILES:
                 name, kind = FILES[path]
                 self._send(200, (STATIC / name).read_bytes(), kind)
-            elif path not in ("/api/status", "/api/log"):
+            elif path not in ("/api/status", "/api/log", "/api/sessions"):
                 self._send(404, {"error": "not found"})
             elif not self._authorized():
                 self._send(401, {"error": "login required"})
             elif path == "/api/status":
                 self._send(200, service.get_status())
-            else:
+            elif path == "/api/log":
                 self._send(200, list(recent_log.lines))
+            else:
+                try:
+                    self._send(200, service.sessions.list())
+                except sqlite3.Error:
+                    self._send(500, {"error": "session log not available"})
 
         def do_POST(self):
             self.close_connection = True
